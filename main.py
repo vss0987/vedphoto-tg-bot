@@ -24,6 +24,9 @@ from handlers import (
 from handlers.interaction_logger import InteractionLoggerMiddleware, archive_interaction_log
 from keyboards.menu_keyboard import get_menu_keyboard
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from services import reminder_service
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -117,6 +120,19 @@ async def main():
         await db.close()
         await bot.session.close()
         logger.info("Bot stopped")
+
+    scheduler = AsyncIOScheduler(timezone="Europe/Moscow")  # Укажите ваш часовой пояс
+    scheduler.start()
+
+    # Передаём планировщик в хендлеры через workflow_data или напрямую
+    # Проще всего — сделать его глобальным или сохранить в bot-контексте
+    bot.scheduler = scheduler
+
+    # Восстанавливаем напоминания для уже существующих заказов
+    await reminder_service.restore_reminders(scheduler, bot, db)
+
+    # ... dp.include_router(...) ...
+    await dp.start_polling(bot)
 
 
 if __name__ == "__main__":

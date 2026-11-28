@@ -20,6 +20,7 @@ from keyboards.menu_keyboard import get_menu_keyboard
 from handlers.phone_required import request_phone_number
 from handlers.admin_notify import is_admin, user_link
 
+
 calendar_router = Router()
 logger = logging.getLogger(__name__)
 MONTHS = {
@@ -211,7 +212,7 @@ async def cancel_booking_prompt(callback: CallbackQuery):
 
     builder = InlineKeyboardBuilder()
     builder.button(text="✅ Да, отменить", callback_data=f"confirm_cancel_{order_id}")
-    builder.button(text="❌ Нет, вернуться", callback_data="back_to_calendar")
+    builder.button(text="❌ Нет, оставить", callback_data=f"reminder_keep_{order_id}")
     builder.adjust(2)
 
     await callback.message.edit_text(
@@ -239,6 +240,10 @@ async def confirm_cancel(callback: CallbackQuery):
             "Если хотите, можете выбрать другую дату в календаре.",
             parse_mode="HTML",
         )
+        # Снимаем напоминание
+        if hasattr(callback.bot, "scheduler"):
+            from services.reminder_service import cancel_reminder
+            cancel_reminder(callback.bot.scheduler, order_id)
     else:
         await callback.message.edit_text(
             "❌ <b>Ошибка при отмене</b>\n\n"
@@ -392,11 +397,14 @@ async def select_time(callback: CallbackQuery, state: FSMContext, bot: Bot):
                 f"Скоро с вами свяжется менеджер для подтверждения.",
                 parse_mode="HTML",
             )
-        else:
-            await callback.message.edit_text(
-                "❌ <b>Не удалось перенести бронь.</b> Попробуйте позже.",
-                parse_mode="HTML",
-            )
+            # Переставляем напоминание на новую дату
+            if hasattr(callback.bot, "scheduler"):
+                from services.reminder_service import schedule_reminder
+                updated = await db.get_order(order_id)
+                if updated:
+                    schedule_reminder(callback.bot.scheduler, callback.bot, updated)
+
+
         await callback.message.answer("Выберите действие в меню:", reply_markup=get_menu_keyboard())
         await callback.answer()
         return
@@ -578,6 +586,11 @@ async def back_to_menu(callback: CallbackQuery):
     await callback.answer()
 
 
-@calendar_router.callback_query(F.data == "ignore")
-async def ignore_callback(callback: CallbackQuery):
-    await callback.answer()
+@calendar_router.callback_query(F.data.startswith("reminder_keep_"))
+async def reminder_keep(callback: CallbackQuery):
+    """Пользователь нажал «Оставить» в напоминании — просто убираем сообщение."""
+    try:
+        await callback.message.delete()
+    except TelegramBadRequest:
+        pass
+    await callback.answer("Хорошо, запись остаётся в силе 👍")
