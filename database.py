@@ -37,7 +37,7 @@ class Database:
         return self.conn
 
     async def init_tables(self):
-        # --- Таблица users (расширенная) ---
+        # --- Таблица users ---
         await self.conn.execute("""
                                 CREATE TABLE IF NOT EXISTS users
                                 (
@@ -114,7 +114,7 @@ class Database:
                                     )
                                 """)
 
-        # --- Таблица user_states (оставляем) ---
+        # --- Таблица user_states ---
         await self.conn.execute("""
                                 CREATE TABLE IF NOT EXISTS user_states
                                 (
@@ -145,7 +145,7 @@ class Database:
                                     )
                                 """)
 
-        # --- Таблица questions (оставляем) ---
+        # --- Таблица questions ---
         await self.conn.execute("""
                                 CREATE TABLE IF NOT EXISTS questions
                                 (

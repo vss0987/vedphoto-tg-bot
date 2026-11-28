@@ -95,13 +95,36 @@ async def finalize_booking(
         return
 
     if booking:
-        await answer(success_message, parse_mode="HTML", reply_markup=get_menu_keyboard())
+        # Отправляем подтверждение с inline-кнопкой «Отменить»
+        from aiogram.utils.keyboard import InlineKeyboardBuilder
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text="❌ Отменить запись",
+            callback_data=f"cancel_{booking['order_id']}",
+        )
+
+        await answer(
+            success_message,
+            parse_mode="HTML",
+            reply_markup=builder.as_markup(),
+        )
+        # Отдельным сообщением — главное меню (чтобы клиент мог продолжить)
+        await answer(
+            "Если хотите вернуться в меню — используйте кнопки ниже.",
+            reply_markup=get_menu_keyboard(),
+        )
+
         await _notify_admin_new_booking(bot, booking)
+
+        if bot is not None and hasattr(bot, "scheduler"):
+            from services.reminder_service import schedule_reminder
+            schedule_reminder(bot.scheduler, bot, booking)
     else:
         await answer(
             "❌ Не удалось создать бронь. Попробуйте позже.",
             reply_markup=get_menu_keyboard(),
         )
+
 
 
 async def request_phone_number(

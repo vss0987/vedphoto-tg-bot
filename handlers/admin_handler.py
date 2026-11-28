@@ -192,6 +192,7 @@ async def admin_show_orders(callback: CallbackQuery):
         return
 
     orders = await db.get_all_orders(limit=50)
+    orders.reverse()
 
     if not orders:
         await callback.message.edit_text(
@@ -412,6 +413,12 @@ async def admin_confirm_order(callback: CallbackQuery):
         return
     order_id, origin = _parse_order_action(callback.data)
     await db.update_order_status(order_id, "confirmed")
+    if hasattr(callback.bot, "scheduler"):
+        from services.reminder_service import schedule_reminder
+        updated = await db.get_order(order_id)
+        if updated:
+            schedule_reminder(callback.bot.scheduler, callback.bot, updated)
+
     await callback.answer("Заказ подтверждён ✅")
     await _refresh_orders_screen(callback, origin)
 
@@ -434,6 +441,10 @@ async def admin_cancel_order(callback: CallbackQuery):
         return
     order_id, origin = _parse_order_action(callback.data)
     await db.cancel_order(order_id)
+    if hasattr(callback.bot, "scheduler"):
+        from services.reminder_service import cancel_reminder
+        cancel_reminder(callback.bot.scheduler, order_id)
+
     await callback.answer("Заказ отменён ❌")
     await _refresh_orders_screen(callback, origin)
 
